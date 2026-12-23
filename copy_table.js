@@ -1,7 +1,7 @@
 'use strict';
 // Copy Table — Tableau dashboard extension (network-enabled, self-hosted).
-// Shows the marks selected on any worksheet of the dashboard as an HTML table,
-// so values can be copied with Ctrl+C or the 複製全部 button (TSV).
+// Tracks the marks selected on any worksheet of the dashboard; the 複製全部 button copies
+// them (with a header row) as TSV, ready to paste into Excel. No data is displayed.
 // Deliberately no totals row: the API returns already-aggregated rows, so a client-side
 // total would be wrong for COUNTD / AVG / ratios. Keep totals on the native worksheet.
 
@@ -20,64 +20,25 @@ function mergeTables(tables) {
   return { columns: first.columns, data };
 }
 
-function isNumCol(col, data) {
-  if (col.dataType === 'int' || col.dataType === 'float') return true;
-  const v = data.length ? data[0][col.index].nativeValue : null;
-  return typeof v === 'number';
-}
-
 function cellText(c) {
   const v = c.formattedValue;
   return v === null || v === undefined ? '' : String(v);
 }
 
-// ---------- render ----------
+// ---------- status ----------
+
+function setStatus(text, cls) {
+  const el = $('status');
+  el.textContent = text;
+  el.className = cls || '';
+  el.title = text;
+}
 
 function render() {
   const t = S.table;
-  const tbl = $('tbl');
-  $('src').textContent = S.sheet;
-  $('msg').textContent = '';
-  if (!t) {
-    tbl.hidden = true;
-    $('hint').hidden = false;
-    $('count').textContent = '';
-    $('btn-copy').disabled = true;
-    return;
-  }
-  const cols = [...t.columns].sort((a, b) => a.index - b.index);
-  const num = cols.map((c) => isNumCol(c, t.data));
-
-  const thead = tbl.tHead;
-  const tbody = tbl.tBodies[0];
-  thead.textContent = '';
-  tbody.textContent = '';
-
-  const hr = thead.insertRow();
-  cols.forEach((c, i) => {
-    const th = document.createElement('th');
-    th.textContent = c.fieldName;
-    if (num[i]) th.className = 'num';
-    hr.appendChild(th);
-  });
-
-  const frag = document.createDocumentFragment();
-  for (const row of t.data) {
-    const tr = document.createElement('tr');
-    cols.forEach((c, i) => {
-      const td = document.createElement('td');
-      td.textContent = cellText(row[c.index]);
-      if (num[i]) td.className = 'num';
-      tr.appendChild(td);
-    });
-    frag.appendChild(tr);
-  }
-  tbody.appendChild(frag);
-
-  $('count').textContent = `${t.data.length} 列`;
-  $('hint').hidden = true;
-  tbl.hidden = false;
-  $('btn-copy').disabled = false;
+  $('btn-copy').disabled = !t;
+  if (t) setStatus(`已選 ${t.data.length} 列（${S.sheet}）`, 'sel');
+  else setStatus('在表上選取');
 }
 
 // ---------- copy ----------
@@ -115,9 +76,8 @@ async function copyAll() {
     }
   } catch (e) { /* blocked inside the iframe: fall back */ }
   if (!ok) ok = copyFallback(text);
-  const msg = $('msg');
-  msg.className = ok ? 'ok' : 'err';
-  msg.textContent = ok ? `已複製 ${S.table.data.length} 列` : '複製失敗，請框選後按 Ctrl+C';
+  if (ok) setStatus(`已複製 ${S.table.data.length} 列`, 'ok');
+  else setStatus('複製失敗', 'err');
 }
 
 // ---------- Tableau ----------
@@ -138,7 +98,9 @@ async function loadSelection(ws) {
     if (seq !== S.seq) return;
     S.sheet = ws.name;
     S.table = null;
-    $('hint').textContent = `讀取選取失敗：${e && e.message ? e.message : e}`;
+    setStatus(`讀取選取失敗：${e && e.message ? e.message : e}`, 'err');
+    $('btn-copy').disabled = true;
+    return;
   }
   render();
 }
@@ -180,7 +142,7 @@ async function init() {
     return;
   }
   if (typeof tableau === 'undefined' || !tableau.extensions) {
-    $('hint').textContent = 'Tableau Extensions API 載入失敗（lib/tableau.extensions.1.latest.js）';
+    setStatus('Tableau Extensions API 載入失敗', 'err');
     return;
   }
   await tableau.extensions.initializeAsync();
@@ -188,4 +150,4 @@ async function init() {
   render();
 }
 
-init().catch((e) => { $('hint').textContent = `初始化失敗：${e && e.message ? e.message : e}`; });
+init().catch((e) => setStatus(`初始化失敗：${e && e.message ? e.message : e}`, 'err'));

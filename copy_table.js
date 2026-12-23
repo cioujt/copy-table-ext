@@ -27,8 +27,7 @@ function isNumCol(col, data) {
 }
 
 function cellText(c) {
-  const raw = $('raw').checked;
-  const v = raw ? c.value : c.formattedValue;
+  const v = c.formattedValue;
   return v === null || v === undefined ? '' : String(v);
 }
 
@@ -173,7 +172,6 @@ function mockTable() {
 
 async function init() {
   $('btn-copy').onclick = copyAll;
-  $('raw').onchange = render;
 
   if (/[?&]mock/.test(location.search)) {
     S.sheet = '(mock)';

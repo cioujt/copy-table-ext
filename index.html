@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Copy Table</title>
+<link rel="stylesheet" href="copy_table.css">
+</head>
+<body>
+<div id="app">
+  <header id="bar">
+    <span id="src" title="來源工作表"></span>
+    <span id="count"></span>
+    <span class="spacer"></span>
+    <label title="勾選：貼進 Excel 是純數字（無千分位）"><input id="raw" type="checkbox"> 原始值</label>
+    <button id="btn-copy" disabled>複製全部</button>
+    <span id="msg"></span>
+  </header>
+  <main id="stage">
+    <div id="hint">在左側表格點選或框選</div>
+    <table id="tbl" hidden><thead></thead><tbody></tbody></table>
+  </main>
+</div>
+
+<script src="lib/tableau.extensions.1.latest.js"></script>
+<script src="copy_table.js"></script>
+</body>
+</html>

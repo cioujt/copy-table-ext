@@ -25,6 +25,37 @@ function cellText(c) {
   return v === null || v === undefined ? '' : String(v);
 }
 
+// ---------- crosstab (Measure Names / Measure Values) ----------
+
+// fieldName of the Measure Names / Values columns — not yet confirmed on Cloud. If a sheet is not
+// pivoted, check the "[copy_table] columns:" console log for the real names and add them here.
+const MEASURE_NAMES = ['Measure Names', '度量名稱'];
+const MEASURE_VALUES = ['Measure Values', '度量值'];
+
+// Long rows (dims… | Measure Names | Measure Values) -> one row per dim combination,
+// one column per measure. Returns null when the table has no Measure Names/Values pair.
+function toCrosstab(t) {
+  const cols = [...t.columns].sort((a, b) => a.index - b.index);
+  const mn = cols.find((c) => MEASURE_NAMES.includes(c.fieldName));
+  const mv = cols.find((c) => MEASURE_VALUES.includes(c.fieldName));
+  if (!mn || !mv) return null;
+  const keyCols = cols.filter((c) => c !== mn && c !== mv);
+  const measures = [];
+  const rows = new Map(); // key -> { keys: [...], vals: Map(measure -> text) }
+  for (const r of t.data) {
+    const m = cellText(r[mn.index]);
+    if (!measures.includes(m)) measures.push(m);
+    const keys = keyCols.map((c) => cellText(r[c.index]));
+    const k = keys.join('\u0001');
+    if (!rows.has(k)) rows.set(k, { keys, vals: new Map() });
+    rows.get(k).vals.set(m, cellText(r[mv.index]));
+  }
+  return {
+    header: [...keyCols.map((c) => c.fieldName), ...measures],
+    body: [...rows.values()].map((r) => [...r.keys, ...measures.map((m) => r.vals.get(m) ?? '')]),
+  };
+}
+
 // ---------- status ----------
 
 function setStatus(text, cls) {
@@ -43,13 +74,19 @@ function render() {
 
 // ---------- copy ----------
 
+// Returns { text, rows, crosstab }.
 function toTsv() {
   const t = S.table;
+  const clean = (s) => String(s).replace(/[\t\r\n]+/g, ' ');
+  const line = (arr) => arr.map(clean).join('\t');
+  const x = toCrosstab(t);
+  if (x) {
+    return { text: [line(x.header), ...x.body.map(line)].join('\r\n'), rows: x.body.length, crosstab: true };
+  }
   const cols = [...t.columns].sort((a, b) => a.index - b.index);
-  const clean = (s) => s.replace(/[\t\r\n]+/g, ' ');
-  const lines = [cols.map((c) => clean(c.fieldName)).join('\t')];
-  for (const row of t.data) lines.push(cols.map((c) => clean(cellText(row[c.index]))).join('\t'));
-  return lines.join('\r\n');
+  const lines = [line(cols.map((c) => c.fieldName))];
+  for (const row of t.data) lines.push(line(cols.map((c) => cellText(row[c.index]))));
+  return { text: lines.join('\r\n'), rows: t.data.length, crosstab: false };
 }
 
 function copyFallback(text) {
@@ -67,7 +104,8 @@ function copyFallback(text) {
 
 async function copyAll() {
   if (!S.table) return;
-  const text = toTsv();
+  const out = toTsv();
+  const text = out.text;
   let ok = false;
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -76,7 +114,7 @@ async function copyAll() {
     }
   } catch (e) { /* blocked inside the iframe: fall back */ }
   if (!ok) ok = copyFallback(text);
-  if (ok) setStatus(`已複製 ${S.table.data.length} 列`, 'ok');
+  if (ok) setStatus(`已複製 ${out.rows} 列${out.crosstab ? '（crosstab）' : ''}`, 'ok');
   else setStatus('複製失敗', 'err');
 }
 
@@ -94,6 +132,7 @@ async function loadSelection(ws) {
     if (seq !== S.seq) return; // a newer selection arrived meanwhile
     S.sheet = ws.name;
     S.table = mergeTables(marks.data || []);
+    if (S.table) console.log('[copy_table] columns:', S.table.columns.map((c) => c.fieldName));
   } catch (e) {
     if (seq !== S.seq) return;
     S.sheet = ws.name;
@@ -130,14 +169,31 @@ function mockTable() {
   return { columns, data };
 }
 
+// ?mock=mv: Measure Names / Values long format (date × 3 measures) to test the crosstab pivot.
+function mockMeasureValues() {
+  const columns = ['Day of TWdate', 'Measure Names', 'Measure Values'].map((n, i) => ({ fieldName: n, index: i }));
+  const cell = (v, f) => ({ value: v, nativeValue: v, formattedValue: f !== undefined ? f : String(v) });
+  const data = [];
+  for (let d = 16; d <= 20; d++) {
+    const day = `2026年12月${d}日`;
+    const rev = 10000 + d * 1234;
+    const users = 100 + d * 7;
+    data.push([cell(day), cell('SUM(revenue)'), cell(rev, rev.toLocaleString('en-US'))]);
+    data.push([cell(day), cell('CNTD(user_id)'), cell(users)]);
+    data.push([cell(day), cell('ARPU'), cell(rev / users, (rev / users).toFixed(1))]);
+  }
+  return { columns, data };
+}
+
 // ---------- init ----------
 
 async function init() {
   $('btn-copy').onclick = copyAll;
 
   if (/[?&]mock/.test(location.search)) {
-    S.sheet = '(mock)';
-    S.table = mockTable();
+    const mv = /[?&]mock=mv/.test(location.search);
+    S.sheet = mv ? '(mock mv)' : '(mock)';
+    S.table = mv ? mockMeasureValues() : mockTable();
     render();
     return;
   }

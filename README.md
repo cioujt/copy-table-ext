@@ -35,7 +35,7 @@ GitHub Pages 的網址是公開的，但放在上面的只有程式碼；資料�
 - 會監聽儀表板上所有工作表，以最近一次有選取變動的那張表為準。狀態列會顯示「在表上選取」→「已選 N 列（工作表名稱）」→「已複製 N 列」。
 - 複製的是 Tableau 格式化後的值，跟儀表板上看到的一致。
 - 點選單列，Ctrl+點選或框選多列；多列一次複製最好用。
-- **多個指標並排的表（Measure Names / Measure Values）**：API 回傳的是長表（維度… | Measure Names | Measure Values），複製前會自動轉成 crosstab：每組維度值一列、每個指標一欄，狀態顯示「已複製 N 列（crosstab）」。指標欄的順序是資料裡第一次出現的順序。不管畫面上 Measure Names 放在 Columns 還是 Rows，輸出一律是「指標在欄」；放在 Rows 的 view，複製出來會跟畫面轉置。
+- **多個指標並排的表（Measure Names / Measure Values）**：API 回傳的是長表（維度… | Measure Names | Measure Values），複製前會自動轉成 crosstab：每組維度值一列、每個指標一欄，狀態顯示「已複製 N 列（crosstab）」。這類表的選取資料，API 回傳的順序跟畫面相反（列和指標都反了，2026-12-24 實測），所以轉置時會先倒過來；一般明細表（例如 R15）回傳的是畫面順序，不會反轉。不管畫面上 Measure Names 放在 Columns 還是 Rows，輸出一律是「指標在欄」；放在 Rows 的 view，複製出來會跟畫面轉置。
   - 偵測方式是比對欄位名稱 `Measure Names` / `Measure Values`（以及中文 `度量名稱` / `度量值`）。選取時 DevTools Console 會印出 `[copy_table] columns:`；如果某張表沒有轉置，先看這裡的實際欄位名稱，再補進 `copy_table.js` 的 `MEASURE_NAMES` / `MEASURE_VALUES`。
 - 複製的欄位順序是 API 給的順序，不一定跟畫面一致，也可能多出排序用的欄位（例如 `MAX(SDK時間)`）。如果 Cloud 的 iframe 擋了剪貼簿，狀態會顯示「複製失敗」（2026-12-23 在 Cloud 實測沒有被擋）。
 

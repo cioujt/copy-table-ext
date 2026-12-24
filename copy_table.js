@@ -42,7 +42,10 @@ function toCrosstab(t) {
   const keyCols = cols.filter((c) => c !== mn && c !== mv);
   const measures = [];
   const rows = new Map(); // key -> { keys: [...], vals: Map(measure -> text) }
-  for (const r of t.data) {
+  // Selected marks of a Measure Values sheet come back in reverse screen order (both the rows and
+  // the measures; observed 2026-12-24), so walk them backwards. Non-crosstab sheets (e.g. R15)
+  // came back in screen order and are not reversed.
+  for (const r of [...t.data].reverse()) {
     const m = cellText(r[mn.index]);
     if (!measures.includes(m)) measures.push(m);
     const keys = keyCols.map((c) => cellText(r[c.index]));
@@ -182,7 +185,7 @@ function mockMeasureValues() {
     data.push([cell(day), cell('CNTD(user_id)'), cell(users)]);
     data.push([cell(day), cell('ARPU'), cell(rev / users, (rev / users).toFixed(1))]);
   }
-  return { columns, data };
+  return { columns, data: data.reverse() }; // mimic the API's reverse order
 }
 
 // ---------- init ----------
